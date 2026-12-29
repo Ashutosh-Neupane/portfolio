@@ -22,6 +22,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     }
 
+    // Honeypot: people never see this field. Answer as if it worked.
+    if (data.website) {
+      return NextResponse.json({ message: "Email sent successfully" });
+    }
+
     const fields = {} as Record<keyof typeof LIMITS, string>;
     for (const key of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
       const value = data[key];
@@ -48,20 +53,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const { EMAIL_USER, EMAIL_PASS } = process.env;
+    if (!EMAIL_USER || !EMAIL_PASS) {
+      console.error("EMAIL_USER and EMAIL_PASS are not set");
+      return NextResponse.json(
+        { error: "The contact form is unavailable right now." },
+        { status: 503 }
+      );
+    }
+
     const transporter = nodemailer.createTransport({
       service: "gmail",
       auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
+        user: EMAIL_USER,
+        pass: EMAIL_PASS,
       },
     });
 
     // Send from our own account: Gmail rejects or rewrites a visitor's
     // address in From, and it would let anyone spoof the sender.
     await transporter.sendMail({
-      from: { name: `Portfolio: ${name}`, address: process.env.EMAIL_USER! },
+      from: { name: `Portfolio: ${name}`, address: EMAIL_USER },
       replyTo: { name, address: email },
-      to: process.env.EMAIL_USER,
+      to: EMAIL_USER,
       subject: `New Contact Form Submission: ${subject}`,
       text: `Name: ${name}\nEmail: ${email}\n\n${message}`,
       html: `<p><strong>Name:</strong> ${escapeHtml(name)}</p>
@@ -77,7 +91,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error(error);
     return NextResponse.json(
-      { error: "Failed to send email" },
+      { error: "The message was not sent." },
       { status: 500 }
     );
   }
